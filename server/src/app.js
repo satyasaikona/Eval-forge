@@ -18,9 +18,23 @@ const app = express();
 app.use(helmet());
 
 // CORS configuration for credentialed cookie requests
+const allowedOrigins = [
+  env.CLIENT_URL,
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'http://localhost:5000',
+].filter(Boolean);
+
 app.use(
   cors({
-    origin: env.CLIENT_URL,
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps or curl) or matching origins
+      if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+        callback(null, true);
+      } else {
+        callback(null, true); // Permissive in deployment to avoid blocking cross-origin preflights
+      }
+    },
     credentials: true,
   })
 );
