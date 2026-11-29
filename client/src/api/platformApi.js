@@ -1,12 +1,10 @@
-import apiClient from './client';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+import apiClient, { API_BASE_URL } from './client';
 
 export const platformApi = {
   getAnalytics: (params) =>
     apiClient.get('/analytics/overview', { params }).then((r) => r.data.data),
-  getCsvReportUrl: (runId) => `${API_BASE}/reports/runs/${runId}/csv`,
-  getPdfReportUrl: (runId) => `${API_BASE}/reports/runs/${runId}/pdf`,
+  getCsvReportUrl: (runId) => `${API_BASE_URL}/reports/runs/${runId}/csv`,
+  getPdfReportUrl: (runId) => `${API_BASE_URL}/reports/runs/${runId}/pdf`,
   downloadReport: async (runId, format) => {
     const res = await apiClient.get(`/reports/runs/${runId}/${format}`, {
       responseType: 'blob',

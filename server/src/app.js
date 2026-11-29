@@ -32,7 +32,15 @@ app.use(cookieParser());
 // General API rate limiter
 app.use('/api/v1', apiLimiter);
 
-// Health check
+// Root & Health check
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    service: 'EvalForge API',
+    health: '/api/v1/health',
+  });
+});
+
 app.get('/api/v1/health', (_req, res) => {
   res.status(200).json({
     success: true,
