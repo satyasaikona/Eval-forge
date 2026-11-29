@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  DEVELOPER
+  ADMIN
+}
+
+enum TestCategory {
+  ACCURACY
+  RELEVANCE
+  COMPLETENESS
+  SECURITY
+  INSTRUCTION_FOLLOWING
+  FORMATTING
+  EDGE_CASES
+}
+
+enum OutputFormat {
+  TEXT
+  JSON
+  MARKDOWN
+  CODE
+  LIST
+}
+
+enum RunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  PARTIAL_FAILURE
+  FAILED
+  CANCELLED
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum EvaluationStatus {
+  PASS
+  FAIL
+  NEEDS_REVIEW
+}
+
+enum NotificationType {
+  RUN_COMPLETED
+  RUN_FAILED
+  SYSTEM
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(DEVELOPER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  projects          Project[]
+  promptVersions    PromptVersion[]
+  testRuns          TestRun[]
+  apiConfigurations APIConfiguration[]
+  notifications     Notification[]
+
+  @@index([email])
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  category    String
+  aiProvider  String   @default("GEMINI")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prompts   Prompt[]
+  testCases TestCase[]
+  testRuns  TestRun[]
+
+  @@index([userId])
+}
+
+model Prompt {
+  id          String   @id @default(uuid())
+  projectId   String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project  Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versions PromptVersion[]
+
+  @@index([projectId])
+}
+
+model PromptVersion {
+  id            String   @id @default(uuid())
+  promptId      String
+  createdById   String
+  versionNumber Int
+  systemPrompt  String   @db.Text
+  userTemplate  String?  @db.Text
+  commitMessage String?
+  modelConfig   Json?
+  createdAt     DateTime @default(now())
+
+  prompt    Prompt    @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  createdBy User      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  testRuns  TestRun[]
+
+  @@unique([promptId, versionNumber])
+  @@index([promptId])
+}
+
+model TestCase {
+  id                 String       @id @default(uuid())
+  projectId          String
+  name               String
+  input              String       @db.Text
+  expectedBehavior   String       @db.Text
+  evaluationCriteria String?      @db.Text
+  expectedFormat     OutputFormat @default(TEXT)
+  category           TestCategory @default(ACCURACY)
+  deterministicRules Json?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  testResults TestResult[]
+
+  @@index([projectId, category])
+}
+
+model TestRun {
+  id                String    @id @default(uuid())
+  projectId         String
+  promptVersionId   String
+  triggeredById     String
+  comparisonGroupId String?
+  modelIdentifier   String    @default("gemini-2.5-flash")
+  evaluatorModel    String    @default("gemini-2.5-flash")
+  evaluatorWeights  Json
+  status            RunStatus @default(PENDING)
+  totalTests        Int       @default(0)
+  completedTests    Int       @default(0)
+  passedTests       Int       @default(0)
+  failedTests       Int       @default(0)
+  needsReviewTests  Int       @default(0)
+  averageScore      Float?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime  @default(now())
+
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  promptVersion PromptVersion @relation(fields: [promptVersionId], references: [id], onDelete: Restrict)
+  triggeredBy   User          @relation(fields: [triggeredById], references: [id], onDelete: Restrict)
+  testResults   TestResult[]
+
+  @@index([projectId, createdAt])
+  @@index([comparisonGroupId])
+}
+
+model TestResult {
+  id                String          @id @default(uuid())
+  testRunId         String
+  testCaseId        String
+  generatedResponse String?         @db.Text
+  executionStatus   ExecutionStatus @default(PENDING)
+  executionTimeMs   Int?
+  modelIdentifier   String
+  promptTokens      Int?
+  completionTokens  Int?
+  totalTokens       Int?
+  errorMessage      String?         @db.Text
+  attemptCount      Int             @default(0)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  testRun    TestRun     @relation(fields: [testRunId], references: [id], onDelete: Cascade)
+  testCase   TestCase    @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+  evaluation Evaluation?
+
+  @@unique([testRunId, testCaseId])
+  @@index([testRunId])
+}
+
+model Evaluation {
+  id                   String            @id @default(uuid())
+  testResultId         String            @unique
+  accuracyScore        Float
+  relevanceScore       Float
+  completenessScore    Float
+  instructionScore     Float
+  formatScore          Float
+  overallScore         Float
+  status               EvaluationStatus
+  deterministicPassed  Boolean           @default(true)
+  deterministicDetails Json?
+  explanation          String            @db.Text
+  identifiedIssues     Json
+  missingInformation   Json
+  suggestions          Json
+  isHumanReviewed      Boolean           @default(false)
+  humanOverrideStatus  EvaluationStatus?
+  humanReviewNotes     String?           @db.Text
+  reviewedAt           DateTime?
+  createdAt            DateTime          @default(now())
+
+  testResult TestResult @relation(fields: [testResultId], references: [id], onDelete: Cascade)
+}
+
+model APIConfiguration {
+  id                String   @id @default(uuid())
+  userId            String
+  provider          String   @default("GEMINI")
+  encryptedApiKey   String?  @db.Text
+  keyIv             String?
+  keyAuthTag        String?
+  keyLastFour       String?
+  defaultModel      String   @default("gemini-2.5-flash")
+  defaultEvaluator  String   @default("gemini-2.5-flash")
+  evaluationWeights Json
+  passThreshold     Float    @default(70)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  linkUrl   String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
